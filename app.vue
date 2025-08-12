@@ -1,133 +1,164 @@
 <template>
-  <div class="explorer-container">
-    <div class="explorer-header">
-      <h1>Windows Explorer</h1>
-      <div class="search-container">
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Search folders and files..."
-          class="search-input"
-          @input="handleSearch"
-        />
+  <div class="windows-explorer">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <h1 class="title">📁 Windows Explorer</h1>
+        <div class="search-container">
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search folders..."
+            class="search-input"
+          />
+        </div>
       </div>
-    </div>
-    
-    <div class="explorer-content">
-      <!-- Left Panel - Folder Tree -->
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Left Panel - Complete Folder Tree -->
       <div class="left-panel">
         <div class="panel-header">
-          <h3>Folder Structure</h3>
+          <h2>Folder Structure</h2>
         </div>
-        <div class="tree-container">
-          <FolderTree
-            :folders="filteredFolders"
-            :selected-folder="selectedFolder"
+        <div class="folder-tree">
+          <FolderTreeNode
+            v-for="folder in filteredRootFolders"
+            :key="folder.id"
+            :folder="folder"
+            :level="0"
+            :selected-folder-id="selectedFolderId"
             @folder-select="handleFolderSelect"
-            @folder-toggle="handleFolderToggle"
           />
         </div>
       </div>
 
-      <!-- Right Panel - Content View -->
+      <!-- Right Panel - Direct Subfolders -->
       <div class="right-panel">
         <div class="panel-header">
-          <h3>{{ selectedFolder ? selectedFolder.name : 'Select a folder' }}</h3>
-          <div class="breadcrumb" v-if="selectedFolder">
-            <span v-for="(crumb, index) in breadcrumbs" :key="index">
-              <span v-if="index > 0"> / </span>
-              {{ crumb }}
-            </span>
+          <h2>{{ selectedFolder ? `Subfolders of ${selectedFolder.name}` : 'Select a folder' }}</h2>
+        </div>
+        <div class="subfolders-container">
+          <div v-if="!selectedFolder" class="empty-state">
+            <div class="empty-icon">📂</div>
+            <p>Select a folder from the left panel to view its subfolders</p>
+          </div>
+          <div v-else-if="directSubfolders.length === 0" class="empty-state">
+            <div class="empty-icon">📁</div>
+            <p>No subfolders in {{ selectedFolder.name }}</p>
+          </div>
+          <div v-else class="subfolders-grid">
+            <div
+              v-for="subfolder in directSubfolders"
+              :key="subfolder.id"
+              class="subfolder-item"
+              @click="handleSubfolderClick(subfolder)"
+            >
+              <div class="subfolder-icon">📁</div>
+              <div class="subfolder-name">{{ subfolder.name }}</div>
+              <div class="subfolder-info">
+                {{ getSubfolderCount(subfolder) }} items
+              </div>
+            </div>
           </div>
         </div>
-        <div class="content-container">
-          <ContentView
-            :selected-folder="selectedFolder"
-            :folders="folders"
-            :files="files"
-            @folder-select="handleFolderSelect"
-          />
-        </div>
       </div>
-    </div>
+    </main>
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup>
 import { ref, computed, onMounted } from 'vue'
-import FolderTree from './components/FolderTree.vue'
-import ContentView from './components/ContentView.vue'
-import { folderService } from './services/folderService'
-import type { Folder, File } from './types'
+import FolderTreeNode from './components/FolderTreeNode.vue'
+import { folderService } from './services/folderService.js'
 
-const folders = ref<Folder[]>([])
-const files = ref<File[]>([])
-const selectedFolder = ref<Folder | null>(null)
+// Reactive state
+const allFolders = ref([])
+const selectedFolderId = ref(null)
 const searchQuery = ref('')
-const expandedFolders = ref<Set<string>>(new Set())
 
-const filteredFolders = computed(() => {
-  if (!searchQuery.value) return folders.value
+// Computed properties
+const selectedFolder = computed(() => {
+  return allFolders.value.find(folder => folder.id === selectedFolderId.value) || null
+})
+
+const rootFolders = computed(() => {
+  return allFolders.value.filter(folder => !folder.parentId)
+})
+
+const filteredRootFolders = computed(() => {
+  if (!searchQuery.value) return rootFolders.value
   
-  return folders.value.filter(folder =>
-    folder.name.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
-    folder.path.toLowerCase().includes(searchQuery.value.toLowerCase())
+  const query = searchQuery.value.toLowerCase()
+  return rootFolders.value.filter(folder => 
+    folderMatchesSearch(folder, query)
   )
 })
 
-const breadcrumbs = computed(() => {
-  if (!selectedFolder.value) return []
-  return selectedFolder.value.path.split('/').filter(Boolean)
+const directSubfolders = computed(() => {
+  if (!selectedFolderId.value) return []
+  return allFolders.value.filter(folder => folder.parentId === selectedFolderId.value)
 })
 
-const handleFolderSelect = (folder: Folder) => {
-  selectedFolder.value = folder
+// Methods
+const folderMatchesSearch = (folder, query) => {
+  if (folder.name.toLowerCase().includes(query)) return true
+  
+  const children = allFolders.value.filter(f => f.parentId === folder.id)
+  return children.some(child => folderMatchesSearch(child, query))
 }
 
-const handleFolderToggle = (folderId: string) => {
-  if (expandedFolders.value.has(folderId)) {
-    expandedFolders.value.delete(folderId)
-  } else {
-    expandedFolders.value.add(folderId)
-  }
+const handleFolderSelect = (folderId) => {
+  selectedFolderId.value = folderId
 }
 
-const handleSearch = () => {
-  // Search functionality is handled by computed property
+const handleSubfolderClick = (subfolder) => {
+  selectedFolderId.value = subfolder.id
 }
 
+const getSubfolderCount = (folder) => {
+  return allFolders.value.filter(f => f.parentId === folder.id).length
+}
+
+// Lifecycle
 onMounted(async () => {
   try {
-    const data = await folderService.getFolderStructure()
-    folders.value = data.folders
-    files.value = data.files
+    allFolders.value = await folderService.getAllFolders()
   } catch (error) {
-    console.error('Failed to load folder structure:', error)
+    console.error('Failed to load folders:', error)
   }
 })
 </script>
 
 <style scoped>
-.explorer-container {
+.windows-explorer {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: #f5f5f5;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-.explorer-header {
-  background: #f0f0f0;
+.header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
   padding: 1rem;
-  border-bottom: 1px solid #ddd;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.header-content {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  max-width: 1200px;
+  margin: 0 auto;
 }
 
-.explorer-header h1 {
+.title {
   margin: 0;
-  color: #333;
   font-size: 1.5rem;
+  font-weight: 600;
 }
 
 .search-container {
@@ -136,60 +167,153 @@ onMounted(async () => {
 
 .search-input {
   width: 100%;
-  padding: 0.5rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 20px;
   font-size: 0.9rem;
+  outline: none;
+  background: rgba(255,255,255,0.2);
+  color: white;
+  placeholder-color: rgba(255,255,255,0.7);
 }
 
-.explorer-content {
+.search-input::placeholder {
+  color: rgba(255,255,255,0.7);
+}
+
+.main-content {
   flex: 1;
   display: flex;
   overflow: hidden;
 }
 
-.left-panel {
-  width: 300px;
-  border-right: 1px solid #ddd;
+.left-panel, .right-panel {
   display: flex;
   flex-direction: column;
-  background: #fafafa;
+  background: white;
+  border-right: 1px solid #e0e0e0;
+}
+
+.left-panel {
+  flex: 0 0 350px;
+  min-width: 300px;
 }
 
 .right-panel {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: white;
+  border-right: none;
 }
 
 .panel-header {
   padding: 1rem;
-  border-bottom: 1px solid #eee;
-  background: #f8f8f8;
+  border-bottom: 1px solid #e0e0e0;
+  background: #fafafa;
 }
 
-.panel-header h3 {
-  margin: 0 0 0.5rem 0;
-  color: #333;
+.panel-header h2 {
+  margin: 0;
   font-size: 1.1rem;
+  font-weight: 600;
+  color: #333;
 }
 
-.breadcrumb {
-  font-size: 0.85rem;
-  color: #666;
-  font-family: monospace;
-}
-
-.tree-container {
+.folder-tree {
   flex: 1;
   overflow-y: auto;
-  padding: 0.5rem;
+  padding: 0.5rem 0;
 }
 
-.content-container {
+.subfolders-container {
   flex: 1;
   overflow-y: auto;
   padding: 1rem;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #666;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.subfolders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.subfolder-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: white;
+}
+
+.subfolder-item:hover {
+  border-color: #667eea;
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.15);
+  transform: translateY(-2px);
+}
+
+.subfolder-icon {
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.subfolder-name {
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 0.25rem;
+  text-align: center;
+}
+
+.subfolder-info {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .header-content {
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .search-container {
+    flex: none;
+    width: 100%;
+  }
+
+  .main-content {
+    flex-direction: column;
+  }
+
+  .left-panel {
+    flex: 0 0 200px;
+    border-right: none;
+    border-bottom: 1px solid #e0e0e0;
+  }
+
+  .right-panel {
+    flex: 1;
+  }
+
+  .subfolders-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
 }
 </style>
