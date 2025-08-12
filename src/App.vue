@@ -37,7 +37,13 @@
       <!-- Right Panel - Direct Subfolders -->
       <div class="right-panel">
         <div class="panel-header">
-          <h2>{{ selectedFolder ? `Subfolders of ${selectedFolder.name}` : 'Select a folder' }}</h2>
+          <h2>
+            {{
+              selectedFolder
+                ? `Subfolders of ${selectedFolder.name}`
+                : "Select a folder"
+            }}
+          </h2>
         </div>
         <div class="subfolders-container">
           <div v-if="!selectedFolder" class="empty-state">
@@ -69,66 +75,71 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import FolderTreeNode from './components/FolderTreeNode.vue'
-import { folderService } from './services/folderService.js'
+import { ref, computed, onMounted } from "vue";
+import FolderTreeNode from "./components/FolderTreeNode.vue";
+import { folderService } from "./services/FolderService";
 
 // Reactive state
-const allFolders = ref([])
-const selectedFolderId = ref(null)
-const searchQuery = ref('')
+const allFolders = ref([]);
+const selectedFolderId = ref(null);
+const searchQuery = ref("");
 
 // Computed properties
 const selectedFolder = computed(() => {
-  return allFolders.value.find(folder => folder.id === selectedFolderId.value) || null
-})
+  return (
+    allFolders.value.find((folder) => folder.id === selectedFolderId.value) ||
+    null
+  );
+});
 
 const rootFolders = computed(() => {
-  return allFolders.value.filter(folder => !folder.parentId)
-})
+  return allFolders.value.filter((folder) => !folder.parentId);
+});
 
 const filteredRootFolders = computed(() => {
-  if (!searchQuery.value) return rootFolders.value
-  
-  const query = searchQuery.value.toLowerCase()
-  return rootFolders.value.filter(folder => 
+  if (!searchQuery.value) return rootFolders.value;
+
+  const query = searchQuery.value.toLowerCase();
+  return rootFolders.value.filter((folder) =>
     folderMatchesSearch(folder, query)
-  )
-})
+  );
+});
 
 const directSubfolders = computed(() => {
-  if (!selectedFolderId.value) return []
-  return allFolders.value.filter(folder => folder.parentId === selectedFolderId.value)
-})
+  if (!selectedFolderId.value) return [];
+  return allFolders.value.filter(
+    (folder) => folder.parentId === selectedFolderId.value
+  );
+});
 
 // Methods
 const folderMatchesSearch = (folder, query) => {
-  if (folder.name.toLowerCase().includes(query)) return true
-  
-  const children = allFolders.value.filter(f => f.parentId === folder.id)
-  return children.some(child => folderMatchesSearch(child, query))
-}
+  if (folder.name.toLowerCase().includes(query)) return true;
+
+  const children = allFolders.value.filter((f) => f.parentId === folder.id);
+  return children.some((child) => folderMatchesSearch(child, query));
+};
 
 const handleFolderSelect = (folderId) => {
-  selectedFolderId.value = folderId
-}
+  selectedFolderId.value = folderId;
+};
 
 const handleSubfolderClick = (subfolder) => {
-  selectedFolderId.value = subfolder.id
-}
+  selectedFolderId.value = subfolder.id;
+};
 
 const getSubfolderCount = (folder) => {
-  return allFolders.value.filter(f => f.parentId === folder.id).length
-}
+  return allFolders.value.filter((f) => f.parentId === folder.id).length;
+};
 
 // Lifecycle
 onMounted(async () => {
   try {
-    allFolders.value = await folderService.getAllFolders()
+    allFolders.value = await folderService.getAllFolders();
   } catch (error) {
-    console.error('Failed to load folders:', error)
+    console.error("Failed to load folders:", error);
   }
-})
+});
 </script>
 
 <style scoped>
@@ -137,14 +148,14 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   background-color: #f5f5f5;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .header {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
   padding: 1rem;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .header-content {
@@ -172,13 +183,13 @@ onMounted(async () => {
   border-radius: 20px;
   font-size: 0.9rem;
   outline: none;
-  background: rgba(255,255,255,0.2);
+  background: rgba(255, 255, 255, 0.2);
   color: white;
-  placeholder-color: rgba(255,255,255,0.7);
+  placeholder-color: rgba(255, 255, 255, 0.7);
 }
 
 .search-input::placeholder {
-  color: rgba(255,255,255,0.7);
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .main-content {
@@ -187,7 +198,8 @@ onMounted(async () => {
   overflow: hidden;
 }
 
-.left-panel, .right-panel {
+.left-panel,
+.right-panel {
   display: flex;
   flex-direction: column;
   background: white;
